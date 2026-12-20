@@ -1,0 +1,8 @@
+{
+  "tree": "[1] RootWebArea 'Draft'\n\t[2] textbox 'Title' focused: True\n\t[3] textbox 'Body'\n\t[4] button 'Preview'",
+  "actions": [
+    {"id": 3, "op": "click"},
+    {"id": 4, "op": "click"},
+    {"id": 2, "op": "type", "text": "Research notes"}
+  ]
+}
