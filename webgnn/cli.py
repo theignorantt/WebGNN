@@ -10,9 +10,10 @@ import torch
 
 from .agent import predict_actions
 from .data import example, load_splits
-from .engine import evaluate, fit, load_checkpoint, save_checkpoint
+from .engine import evaluate, fit, load_checkpoint, optimizer_settings, save_checkpoint
 from .features import ENCODER_ID, MiniLM, build_edges, get_before_and_action, parse_tree
 from .protocols import PROTOCOLS, apply_edges
+from .tracking import configure, environment, file_digest, fingerprint, row_digest
 
 
 def parser():
@@ -45,6 +46,11 @@ def parser():
             choices=PROTOCOLS,
             required=name == "train",
             help="Required for a legacy checkpoint without protocol metadata.",
+        )
+        p.add_argument(
+            "--deterministic",
+            action="store_true",
+            help="Require deterministic PyTorch operations for a new run",
         )
         if name == "train":
             p.add_argument("--out", type=Path, required=True, help="New run directory")
@@ -83,6 +89,14 @@ def train(args, encoder):
     )
     seeds = list(range(p.seeds)) if args.all_seeds else [args.seed]
     settings["seeds"] = seeds
+    settings["optimizer"] = optimizer_settings()
+    settings["environment"] = environment(args.device)
+    settings["raw_data_sha256"] = {
+        key: file_digest(args.data / (key + ".parquet")) for key in ("train", "test")
+    }
+    settings["graphs_sha256"] = {"train": fingerprint(train), "test": fingerprint(test)}
+    settings["row_order_sha256"] = {"train": row_digest(raw_train), "test": row_digest(raw_test)}
+    settings["changed_test_size"] = sum(int(s["labels"].any()) for s in test)
     (args.out / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
     scores = {}
     for seed in seeds:
@@ -93,12 +107,18 @@ def train(args, encoder):
                 f"seed {seed}  epoch {epoch}/{epochs}  loss {loss:.6f}", file=sys.stderr, flush=True
             )
 
-        model = fit(tr, p, seed, args.device, epochs=epochs, report=progress)
+        training_log = {}
+        model = fit(tr, p, seed, args.device, epochs=epochs, report=progress, record=training_log)
         save_checkpoint(model, args.out / f"seed{seed}.pt", args.protocol, seed, epochs)
-        scores[seed] = evaluate(model, te, p)
+        records = []
+        scores[seed] = evaluate(model, te, p, records=records)
+        training_log["test"] = records
+        training_log["checkpoint_sha256"] = file_digest(args.out / f"seed{seed}.pt")
+        (args.out / f"seed{seed}-audit.json").write_text(json.dumps(training_log, indent=2) + "\n")
         (args.out / f"seed{seed}.json").write_text(json.dumps(scores[seed], indent=2) + "\n")
     summary = {
         "per_seed": scores,
+        "std": {k: float(np.std([v[k] for v in scores.values()])) for k in scores[seeds[0]]},
         "mean": {k: float(np.mean([v[k] for v in scores.values()])) for k in scores[seeds[0]]},
     }
     (args.out / "metrics.json").write_text(json.dumps(summary, indent=2) + "\n")
@@ -116,11 +136,14 @@ def main(argv=None):
                     "test": len(te),
                     "test_with_edits": sum(r["changed"] for r in te),
                     "test_tasks": len({r["task_id"] for r in te}),
+                    "train_row_sha256": row_digest(tr),
+                    "test_row_sha256": row_digest(te),
                 }
                 for k, (tr, te) in splits.items()
             }
         )
         return
+    configure(args.deterministic)
     encoder = MiniLM(args.encoder, args.device)
     if args.command == "train":
         train(args, encoder)

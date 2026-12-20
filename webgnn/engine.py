@@ -1,4 +1,6 @@
 """Training, forecast decoding and per-transition evaluation."""
+import hashlib
+
 import numpy as np
 import torch
 from torch.nn import functional as F
@@ -7,6 +9,14 @@ from .attributes import canonical_before, decode_content, line_from_codes
 from .data import batch_graphs
 from .metrics import full_f1, structural_f1
 from .protocols import PROTOCOLS, training_targets
+
+
+OPTIMIZER = {"lr": 1e-3, "weight_decay": 1e-5}
+CLIP_NORM = 2.0
+
+
+def optimizer_settings():
+    return dict(name="Adam", **OPTIMIZER, clip_norm=CLIP_NORM)
 
 
 def factorized_logits(logits):
@@ -37,7 +47,7 @@ def objective(outputs, targets, weights, protocol):
     return node_loss + content_loss / len(content)
 
 
-def fit(samples, protocol, seed, device, *, epochs=None, report=None):
+def fit(samples, protocol, seed, device, *, epochs=None, report=None, record=None):
     """Train the final checkpoint. Evaluation inputs are never used here."""
     if not samples:
         raise ValueError("No training samples.")
@@ -55,10 +65,24 @@ def fit(samples, protocol, seed, device, *, epochs=None, report=None):
     weights = torch.as_tensor(w, dtype=torch.float32, device=device)
     if not protocol.matched:
         weights = weights / weights.mean()
-    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-5)
+    optimizer = torch.optim.Adam(model.parameters(), **OPTIMIZER)
     order = np.arange(len(samples))
+    if record is not None:
+        fingerprint = hashlib.sha256()
+        for name, t in model.state_dict().items():
+            fingerprint.update(name.encode())
+            fingerprint.update(t.cpu().numpy().tobytes())
+        record.update(
+            initial_sha256=fingerprint.hexdigest(),
+            label_counts=counts.tolist(),
+            class_weights=weights.tolist(),
+            loss=[],
+        )
+        order_hash = hashlib.sha256()
     for epoch in range(epochs):
         rng.shuffle(order)
+        if record is not None:
+            order_hash.update(order.astype("<i8", copy=False).tobytes())
         model.train()
         losses = []
         for start in range(0, len(samples), protocol.batch_size):
@@ -73,11 +97,16 @@ def fit(samples, protocol, seed, device, *, epochs=None, report=None):
             if not torch.isfinite(loss):
                 raise FloatingPointError("Non-finite training loss")
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), CLIP_NORM)
             optimizer.step()
             losses.append(loss.detach())
+        avg = float(torch.stack(losses).mean())
+        if record is not None:
+            record["loss"].append(avg)
         if report:
-            report(epoch + 1, float(torch.stack(losses).mean()))
+            report(epoch + 1, avg)
+    if record is not None:
+        record["epoch_order_sha256"] = order_hash.hexdigest()
     return model.eval()
 
 
@@ -152,13 +181,21 @@ def score(sample, prediction, protocol):
     return metrics
 
 
-def evaluate(model, test, protocol):
+def evaluate(model, test, protocol, *, records=None):
     """Average over transitions, including the changed-node subset of the official test."""
     if not test:
         raise ValueError("No test samples.")
     rows = [score(s, forecast(model, [s], protocol)[0], protocol) for s in test]
     result = {k: float(np.mean([r[k] for r in rows])) for k in rows[0]}
+    if records is not None:
+        records.extend(
+            dict(row=int(s["row"]), existing_edits=bool(s["labels"].any()), **r)
+            for r, s in zip(rows, test)
+        )
     changed = [r for r, s in zip(rows, test) if s["labels"].any()]
+    unchanged = [r for r, s in zip(rows, test) if not s["labels"].any()]
+    if "structural_f1" in result and unchanged:
+        result["unchanged_structural_f1"] = float(np.mean([r["structural_f1"] for r in unchanged]))
     if "structural_f1" in result and changed and protocol.split != "heldout":
         result["changed_structural_f1"] = float(np.mean([r["structural_f1"] for r in changed]))
     return result

@@ -36,19 +36,52 @@ done
 
 **Table 6b** shuffles sources independently for each relation inside each graph. The destination indices and the in-degree and out-degree for every node and relation stay fixed. Rewiring uses NumPy default_rng(1000 + seed) once per run. The original edges experiment uses batches of 16, whereas the unseen-task comparison in Table 1b uses batches of 32.
 
-## Validation against saved runs
+## Reproducing the task overlap check
 
-During packaging, we rebuilt the 71 evaluation inputs and compared forecasts with archived outputs for three seeds per configuration. The following values are means from checkpoint evaluation. The saved weights and evaluation records are not distributed here.
+These are the **paper values** for the eight-layer GNN. Both protocols evaluate the same 71 test transitions and use the same metric.
 
-| Configuration | Metric | Mean |
-|---|---|---:|
-| direct | Full F1 | 0.591 |
-| factorized_all | Full F1 | 0.600 |
-| factorized_modified | Full F1 | 0.612 |
-| full, copy original attributes | Full F1 | 0.481 |
-| full, predict attributes | Full F1 | 0.586 |
-| disjoint, later retraining | Structural F1 | 0.826 |
+| Table 1a | Protocol | Train transitions | Seeds | Structural F1 |
+|---|---|---:|---:|---:|
+| Main result | official | 6,118 | 0–4 | 0.843 |
+| Caption, exclude all test tasks | disjoint | 5,175 | 0–2 | 0.842 |
 
-The original task overlap check in Table 1a reports 0.842. The last row above comes from a separate three-seed retraining run. Its seed 0 checkpoint was also used for the browser experiment. We have not isolated the cause of the difference. The official five-seed model uses a different training split.
+Run the following from the repository root. The preflight checks the original Parquet files byte for byte. A repacked file can fail this check even when the selected rows match. Use the **splits** command to inspect the row hashes independently.
 
-The offline tests cover every protocol, the fixed-label comparison, missing additions, degree preservation and checkpoint round trips. The real-data packaging checks used existing checkpoints and short training runs. They do not measure training variance or inference latency.
+~~~bash
+python examples/check_disjoint.py --data data/rlvr
+python -m webgnn train --protocol disjoint --data data/rlvr --all-seeds --out runs/disjoint
+python examples/check_disjoint.py runs/disjoint
+~~~
+
+The model uses 812 input features, 256 hidden units and eight message-passing layers. Each seed trains for 100 epochs with 324 batches per epoch, including the last partial batch. The three label counts in keep/modify/delete order are 296,001, 6,059 and 41,791. The weight of class c is proportional to 1/(count[c]+1). Each epoch shuffles the previous order in place. The final epoch determines the score.
+
+The [reference file](../examples/disjoint_reference.json) records fingerprints reconstructed with the original training code and the retained data. The preflight compares all three initializations and the order of all batches. The run check also validates checkpoint hashes and per-row test order. It computes F1 from the new records. Configuration agreement alone cannot establish identical weights after training.
+
+### Why a later run gave a different score
+
+The original run is preserved as aggregate metrics. A later retraining with the same split and schedule saved weights and per-transition predictions. The following breakdown isolates where the scores differ.
+
+| Run | Structural F1, all 71 | F1 on 55 transitions with input-node edits | Correct on 16 with no input-node edits, summed over three seeds |
+|---|---:|---:|---:|
+| Paper, task overlap check | 0.8422 | 0.9114 | 29/48 |
+| Later retraining | 0.8260 | 0.9087 | 26/48 |
+
+On an empty structural reference, one false positive changes the entire transition score from one to zero. The difference of three correct predictions across 213 seed–transition pairs accounts for 0.0141 of the 0.0162 difference. The original count of 29 follows from the unrounded means, using 3 × (71 × overall F1 − 55 × F1 on edited inputs). The later count comes directly from the predictions. The original weights and individual predictions are unavailable, so we cannot identify specific cases or establish what changed during training.
+
+For new comparisons, **--deterministic** requests deterministic PyTorch operations and one CPU thread. The original experiments did not request this mode. [PyTorch documents the behavior of CUDA index addition](https://docs.pytorch.org/docs/2.6/generated/torch.use_deterministic_algorithms.html). Keep the software, device and thread count fixed. Record the environment and all seeds, including runs whose scores differ from the paper.
+
+### Saved outputs and validation
+
+**settings.json** includes software and hardware information, data and graph hashes and the optimizer settings. Each **seedN-audit.json** includes hashes of the initial weights, sample order and final checkpoint, epoch losses and per-transition scores. **metrics.json** reports each seed, the mean and the population standard deviation.
+
+We compared the release against 15 saved checkpoints on 71 inputs each. The three disjoint checkpoints reproduce the later run above. The other twelve give the following three-seed means.
+
+| Configuration | Full F1 |
+|---|---:|
+| direct | 0.591 |
+| factorized_all | 0.600 |
+| factorized_modified | 0.612 |
+| full, copy original attributes | 0.481 |
+| full, predict attributes | 0.586 |
+
+With the saved feature vectors and one CPU thread, the original structural model and this implementation gave identical logits, losses and updated parameters on the first eight batches of each seed. These checks cover checkpoint evaluation and the start of training. A new 100-epoch run may produce different scores.

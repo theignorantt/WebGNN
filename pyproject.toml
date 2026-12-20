@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "webgnn"
-version = "0.1.0"
+version = "0.2.0"
 description = "Action-conditioned DOM mutation prediction for web agents"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,11 +13,14 @@ dependencies = [
   "torch>=2.6",
   "pyarrow>=16",
   "sentence-transformers>=5.6,<6",
-  "transformers>=4.57,<5"
+  "transformers>=4.57,<6"
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8", "ruff>=0.9"]
+mind2web = ["lxml>=5", "numpy==2.2.6"]
+miniwob = ["playwright>=1.56,<2"]
+picker = ["openai>=1.30"]
+test = ["pytest>=8", "ruff>=0.9", "lxml>=5"]
 
 [project.scripts]
 webgnn = "webgnn.cli:main"

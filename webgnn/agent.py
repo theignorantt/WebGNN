@@ -31,7 +31,7 @@ def predict_actions(model, protocol, encoder, tree, actions):
     return results
 
 
-def click_prompt(goal, tree, history, clicks, predictions=None):
+def click_prompt(goal, tree, history, clicks, predictions=None, *, scope="existing page nodes"):
     """Render the browser agent prompt with or without structural predictions."""
     if predictions is not None and len(predictions) != len(clicks):
         raise ValueError("Each click must have one forecast.")
@@ -55,7 +55,7 @@ def click_prompt(goal, tree, history, clicks, predictions=None):
             more = f"; {len(changes)-15} more changes" if len(changes) > 15 else ""
             forecasts.append(f"Action {i}: " + (text or "existing nodes stay unchanged") + more)
         prompt += (
-            "\nPredicted effects of each candidate on existing page nodes (model estimates):\n"
+            f"\nPredicted effects of each candidate on {scope} (model estimates):\n"
             + "\n".join(forecasts)
         )
     return prompt + '\nReply ONLY with JSON {"index": n}, where n is an available action index.'

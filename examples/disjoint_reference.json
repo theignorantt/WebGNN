@@ -1,0 +1,61 @@
+{
+  "settings": {
+    "split": "disjoint",
+    "epochs": 100,
+    "batch_size": 16,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "objective": "structural",
+    "edges": "original",
+    "protocol": "disjoint",
+    "train_size": 5175,
+    "test_size": 71,
+    "changed_test_size": 55,
+    "row_order_sha256": {
+      "train": "967aec7cd0458f6c2051c8044fafc363f40dab3bbdcc46da7afd255ce25b2a69",
+      "test": "ef1270a976a2e3a6a098cf4a151687d621f15b649ebc97f36dbfc5cd305a1bbd"
+    },
+    "raw_data_sha256": {
+      "train": "d9b0168f8fcea3ed3f2846d05548bebff795e1fd5b91d15ef2582055ee2d6577",
+      "test": "9e614511401e9d1f7e7bc68259c4deb751671772bc13b60aced1a9c1da96dfc9"
+    },
+    "optimizer": {
+      "name": "Adam",
+      "lr": 0.001,
+      "weight_decay": 1e-05,
+      "clip_norm": 2.0
+    }
+  },
+  "seeds": {
+    "0": {
+      "initial_sha256": "18c410f63dcfdd834b7cff45fb73c79cc2cc871bb6c832ad5f96b573defd2897",
+      "epoch_order_sha256": "6a4df3b496eeb953773a6d538137d78841e94878bf04f949ff1371a180e5d184",
+      "label_counts": [
+        296001,
+        6059,
+        41791
+      ]
+    },
+    "1": {
+      "initial_sha256": "fad1c32b7c8b0ac5cbdcc6856bd6ab42481a498959ce651b6034799803a8f1ad",
+      "epoch_order_sha256": "6886f593d1379bd4bc0ea78509fc0f918c13a110fc5f6729ce03ebb3a154bbe4",
+      "label_counts": [
+        296001,
+        6059,
+        41791
+      ]
+    },
+    "2": {
+      "initial_sha256": "57b409ee82ee97afa4e8d0c064a65f635d0e54661c23f5efad7dadc8782b54a6",
+      "epoch_order_sha256": "e5af8aaab258c04fc80c4e5ddb282765ad337b1fddcc7a79503bb78196d852ec",
+      "label_counts": [
+        296001,
+        6059,
+        41791
+      ]
+    }
+  }
+}

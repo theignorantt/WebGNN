@@ -4,7 +4,7 @@
 
 Given the current page and a candidate action, WebGNN predicts which existing elements will change or disappear. A second head can also predict new values for 26 attributes. An agent can use these one-step predictions to compare clicks before executing one in the browser.
 
-This repository contains the RLVR-World model and experiments, including the matched GNN controls and edge ablations. It also includes the candidate batching and prompt construction used to show a planner the predicted effects of clicks. See the [experiment guide](docs/experiments.md) for the correspondence with the paper.
+The [mutation experiments](docs/experiments.md) cover RLVR-World, the matched GNN controls and the edge ablations. The [agent experiments](docs/agents.md) cover both parts of Mind2Web Table 2 and the three MiniWoB++ conditions in Table 4. Mind2Web trains a separate element selector. MiniWoB++ feeds the mutation model's forecasts to a click planner.
 
 ## Install and test
 
@@ -13,7 +13,7 @@ Use Python 3.10 or newer. The tests use small invented pages and a deterministic
 ~~~bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[test]"
+python -m pip install -c constraints.txt -e ".[test]"
 python -m pytest -q
 python -m webgnn --help
 ~~~
@@ -44,8 +44,12 @@ Each training command writes a new directory with the schedule, the final weight
 To train the eight-layer structural model while excluding training examples from official test tasks, use the following command.
 
 ~~~bash
-python -m webgnn train --data data/rlvr --protocol disjoint --out runs/disjoint
+python examples/check_disjoint.py --data data/rlvr
+python -m webgnn train --data data/rlvr --protocol disjoint --all-seeds --out runs/disjoint
+python examples/check_disjoint.py runs/disjoint
 ~~~
+
+The paper reports **0.842 structural F1** for this check. The first command verifies the original files, row order, class counts, initial weights and the full shuffle schedule before training. The last one checks the new run and reports its measured scores. See the [replication notes](docs/experiments.md#reproducing-the-task-overlap-check) for the difference between the paper and a later run.
 
 ## Compare actions on one page
 
@@ -63,6 +67,8 @@ For a click planner, [examples/planner.py](examples/planner.py) builds the input
 python examples/planner.py --checkpoint runs/disjoint/seed0.pt
 ~~~
 
-## Scope
+## Run the agent experiments
 
-The release includes code and synthetic examples. Training data, weights, browser traces and model credentials stay outside the repository. The Mind2Web element ranker, external language model baselines and live browser infrastructure are separate experiments. The commands above cover the mutation model and its controls.
+See the [Mind2Web and MiniWoB++ instructions](docs/agents.md) for the data layout, optional dependencies and commands. The examples include an optional API client for Mind2Web and an offline scorer for saved browser episodes.
+
+This repository contains code and synthetic examples. Obtain the datasets, browser tasks, language models and model weights separately. Keep local runs and credentials out of version control.
