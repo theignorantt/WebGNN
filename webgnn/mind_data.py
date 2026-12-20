@@ -309,8 +309,17 @@ FEATURES = len(TAGS) + 384 + 6
 
 
 def raw_rows(files):
-    """Stream locally exported Hugging Face Arrow, Parquet or JSONL in shard order."""
+    """Read native JSON arrays or Hugging Face Arrow, Parquet and JSONL exports in shard order."""
     for filename in sorted(map(Path, files)):
+        if filename.suffix == ".json":
+            # Original Mind2Web training shards contain one array of demonstrations each.
+            with filename.open(encoding="utf-8") as f:
+                tasks = json.load(f)
+            if not isinstance(tasks, list):
+                raise ValueError("Expected a JSON array of Mind2Web demonstrations.")
+            yield from tasks
+            del tasks
+            continue
         if filename.suffix == ".jsonl":
             with filename.open(encoding="utf-8") as f:
                 for line in f:

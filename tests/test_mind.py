@@ -130,3 +130,18 @@ def test_filter_cli(tmp_path, encoder, capsys):
     capsys.readouterr()
     main(["score", "--responses", str(responses), "--labels", str(req / "labels.jsonl")])
     assert json.loads(capsys.readouterr().out)["top10"]["recall"] == 1.0
+
+
+def test_native_training_files(tmp_path):
+    files = []
+    for name in ["train_2", "train_10", "train_1"]:
+        path = tmp_path / (name + ".json")
+        path.write_text(
+            json.dumps([dict(annotation_id=name, confirmed_task="Open", actions=[raw_example()])])
+        )
+        files.append(path)
+    nested = list(steps(raw_rows(files), "train"))
+    assert [m["annotation_id"] for m, g in nested] == ["train_1", "train_10", "train_2"]
+    files[0].write_text("{}")
+    with pytest.raises(ValueError, match="JSON array"):
+        list(raw_rows(files[:1]))

@@ -22,17 +22,25 @@ source .venv-mind/bin/activate
 python -m pip install -c constraints-mind2web.txt -e ".[mind2web]"
 ~~~
 
-Use local exports from **osunlp/Mind2Web** for training (one record per task with an actions list) and **osunlp/Multimodal-Mind2Web** for testing (one record per step). Keep each split in a separate folder under data/raw, with the original order of shards and records. The example uses Parquet. JSONL and Hugging Face Arrow stream shards also work.
+The following revisions come from the cached dataset manifests. Obtain the files separately under the providers' terms. Point **MIND_TRAIN** and **MIND_TEST** at the two snapshot roots.
 
-Training reads the first 1,009 task records and yields 6,651 steps. Direct evaluation reads each full test split. Filtering reads the first 1,009 **raw steps** per split before parsing. The parser keeps up to 1,200 nodes and 80 supplied candidates including the target, shuffles candidates and discards steps without a usable target in the tree.
+| Input | Hugging Face repository | Revision | Files |
+|---|---|---|---|
+| Training | osunlp/Mind2Web | 17ece8eb89862368edc0cc806acee6fca5163474 | **data/train/train_*.json** |
+| Evaluation | osunlp/Multimodal-Mind2Web | 1b4c6a8cf9f77b7a5e0d641959935c80c4a05889 | **data/test_*.parquet** |
+| Frozen encoder | sentence-transformers/all-MiniLM-L6-v2 | 1110a243fdf4706b3f48f1d95db1a4f5529b4d41 | supply a local snapshot with **--encoder** |
+
+Training uses all 1,009 task records with nested actions and yields 6,651 steps. The original JSON files sort lexicographically, so train_10.json comes before train_2.json. The reader loads one JSON array at a time. Arrow stream or JSONL exports with the same order also work.
+
+Test files contain one step per record. Direct evaluation reads all 1,339, 1,019 and 4,060 raw steps in the three test splits. Filtering reads only the first 1,009 raw steps of each split before the same parsing rules. The parser keeps up to 1,200 nodes and 80 supplied candidates including the target, shuffles candidates and discards steps without a usable target in the tree.
 
 ~~~bash
-python -m webgnn.mind2web prepare --split train --files data/raw/train/*.parquet \
+python -m webgnn.mind2web prepare --split train --files "$MIND_TRAIN"/data/train/train_*.json \
   --out data/direct/train.parquet
 for split in test_task test_website test_domain; do
-  python -m webgnn.mind2web prepare --split "$split" --files data/raw/"$split"/*.parquet \
+  python -m webgnn.mind2web prepare --split "$split" --files "$MIND_TEST"/data/"$split"-*.parquet \
     --out "data/direct/$split.parquet"
-  python -m webgnn.mind2web prepare --split "$split" --files data/raw/"$split"/*.parquet \
+  python -m webgnn.mind2web prepare --split "$split" --files "$MIND_TEST"/data/"$split"-*.parquet \
     --filter --out "data/filter/$split.parquet"
 done
 ~~~
@@ -52,7 +60,7 @@ done
 
 The example uses a newly trained ranker. For exact replay, set **ranker** to the archived **n8sweep_gnn_F408.pt** before running the loop. The original filtering script constructed the network before setting the training shuffle seed. The new trainer seeds initialization as well. A new seed-0 model need not match the archived checkpoint. The release accepts both formats and records the checkpoint hash in **recall.json**.
 
-With the archived ranker we recovered 708/838, 668/899 and 646/937 targets. We also compared the two prompt variants on all 2,674 steps with the original prompt code. The LLM results in the table come from the original calls.
+With the archived ranker we recovered 708/838, 668/899 and 646/937 targets. Re-encoding the raw steps and using the archived features gave the same ordered top ten at all 2,674 steps on CPU. We also compared both prompt variants with the original prompt code. The LLM results in the table come from the original calls.
 
 ### Optional LLM calls
 
