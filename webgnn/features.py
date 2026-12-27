@@ -1,4 +1,4 @@
-"""RLVR-World input processing and node features (Appendix A.2, Table 10)."""
+"""RLVR-World input processing and node features (Appendix A.2, Table 8)."""
 import re
 
 import numpy as np

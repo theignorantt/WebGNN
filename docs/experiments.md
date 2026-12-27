@@ -32,7 +32,7 @@ done
 
 **Structural F1** matches the input node and its label (modify or delete). If both sets are empty, the score is 1. The metric **changed_structural_f1** restricts the average to transitions with at least one affected input node.
 
-**Full F1** requires an exact entry match within the addition, deletion, or update list, with each empty list contributing a single sentinel. In the worked example in Appendix A.1 (Table 8), both predicted updates and the empty deletion list match while both additions are missed, yielding 3 matched entries out of 4 predicted and 5 reference entries (Full F1 = 6/9). Both metrics are computed per transition and averaged equally.
+**Full F1** requires an exact entry match within the addition, deletion, or update list, with each empty list contributing a single sentinel. In the worked example in Appendix A.1, both predicted updates and the empty deletion list match while both additions are missed, yielding 3 matched entries out of 4 predicted and 5 reference entries (Full F1 = 6/9). Both metrics are computed per transition and averaged equally.
 
 **Table 5a** holds the model size and output vocabulary fixed. All three variants report an update when the reconstructed attributes differ from the canonical input attributes; a name-only edit leaves those attributes unchanged. **Table 5b** uses the original modification labels: the full model emits an update whenever its structural head predicts modify, and comparing **full_f1** against **copy_full_f1** holds those predicted labels fixed while substituting input attributes. Both parts score the original reference entries.
 

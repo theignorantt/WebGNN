@@ -1,4 +1,4 @@
-"""Attribute vocabulary, targets and reconstruction (Appendix A.2, Table 9)."""
+"""Attribute vocabulary, targets and reconstruction (Appendix A.2)."""
 import re
 
 import numpy as np
