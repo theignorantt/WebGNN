@@ -99,6 +99,12 @@ def test_filter_misses_vs_picker_errors():
     assert result["all"]["correct"] == 2 and result["all"]["invalid"] == 1
     with pytest.raises(ValueError, match="Missing response"):
         summarize_answers(cases, {})
+    mismatched = [
+        dict(id="0-all", step=0, arm="all", indices=[0, 1], target=0),
+        dict(id="1-top10", step=1, arm="top10", indices=[0, 1], target=0),
+    ]
+    with pytest.raises(ValueError, match="same steps"):
+        summarize_answers(mismatched, {"0-all": '{"idx":0}', "1-top10": '{"idx":0}'})
 
 
 def test_filter_cli(tmp_path, encoder, capsys):
@@ -145,3 +151,24 @@ def test_native_training_files(tmp_path):
     files[0].write_text("{}")
     with pytest.raises(ValueError, match="JSON array"):
         list(raw_rows(files[:1]))
+
+
+def test_prepare_numpy_strict_flag(tmp_path, monkeypatch):
+    import numpy as np
+
+    monkeypatch.setattr(np, "__version__", "1.26.4")
+    src = tmp_path / "train.jsonl"
+    src.write_text(json.dumps(dict(raw_example(), actions=[raw_example()])) + "\n")
+    with pytest.raises(RuntimeError, match="NumPy 2.2.6"):
+        main(
+            [
+                "prepare",
+                "--split",
+                "train",
+                "--files",
+                str(src),
+                "--out",
+                str(tmp_path / "out.parquet"),
+                "--strict-reproduction",
+            ]
+        )

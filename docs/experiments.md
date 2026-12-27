@@ -1,6 +1,8 @@
 # Experiment guide
 
-Each protocol selects a model, a split and a training objective. Replace **full** in the training command with one of the names below and choose a fresh output directory.
+This guide covers the RLVR-World DOM mutation protocols (Tables 1, 5, and 6b in the paper). External LLM fine-tuning baselines, the Table 6a backbone ablation, latency profiling scripts (Table 3), and WebWorldData (Appendix B.4) are outside this release.
+
+Each protocol selects a model, a split, and a training objective. Replace **full** in the training command with one of the names below and choose a fresh output directory.
 
 | Protocol | Correspondence | Training split | Layers | Epochs | Batch | Seeds |
 |---|---|---|---:|---:|---:|---:|
@@ -15,9 +17,9 @@ Each protocol selects a model, a split and a training objective. Replace **full*
 | rewired | Table 6b, random neighbors within each relation | heldout | 8 | 60 | 16 | 3 |
 | no_edges | Table 6b, no messages from neighbors | heldout | 8 | 60 | 16 | 3 |
 
-The three Table 5a models start from identical weights for each seed. They use the same order of batches and have 2,688,903 parameters each. Training uses Adam with a learning rate of 0.001 and weight decay of 0.00001. The gradient norm limit is 2. Each run evaluates the final checkpoint.
+The three Table 5a models start from identical weights for each seed, use the same batch order, and have 2,688,903 parameters each. Training uses Adam with a learning rate of 0.001, weight decay of 0.00001, gradient norm clipping at 2, and final-epoch evaluation.
 
-To run the matched comparison, execute the following commands from the project root.
+To run the matched factorization comparison from the project root:
 
 ~~~bash
 for name in direct factorized_all factorized_modified; do
@@ -28,24 +30,24 @@ done
 
 ## How to read the scores
 
-**Structural F1** matches the input node and its label, either modify or delete. If both sets are empty, the score is one. The metric named **changed_structural_f1** restricts the average to transitions with at least one affected input node.
+**Structural F1** matches the input node and its label (modify or delete). If both sets are empty, the score is 1. The metric **changed_structural_f1** restricts the average to transitions with at least one affected input node.
 
-**Full F1** requires an exact entry match within the addition, deletion or update list. Each empty list contributes a single sentinel. In the example in Appendix A.5 the two predicted updates match, the deletion list is empty on both sides and two new nodes are missing. Three of the four predicted entries match the five reference entries, giving a score of 6/9. Both F1 scores are computed per transition and averaged.
+**Full F1** requires an exact entry match within the addition, deletion, or update list, with each empty list contributing a single sentinel. In the worked example in Appendix A.1 (Table 8), both predicted updates and the empty deletion list match while both additions are missed, yielding 3 matched entries out of 4 predicted and 5 reference entries (Full F1 = 6/9). Both metrics are computed per transition and averaged equally.
 
-**Table 5a** holds the model size and output vocabulary fixed. All three variants report an update when the reconstructed attributes differ from the original ones. A change to the name alone leaves those attributes unchanged. **Table 5b** uses the original modification labels. The full model reports an update whenever its structural head predicts modify. Comparing **full_f1** and **copy_full_f1** holds the predicted labels fixed while changing how the attribute values are obtained. Both parts score the original reference entries.
+**Table 5a** holds the model size and output vocabulary fixed. All three variants report an update when the reconstructed attributes differ from the canonical input attributes; a name-only edit leaves those attributes unchanged. **Table 5b** uses the original modification labels: the full model emits an update whenever its structural head predicts modify, and comparing **full_f1** against **copy_full_f1** holds those predicted labels fixed while substituting input attributes. Both parts score the original reference entries.
 
-**Table 6b** shuffles sources independently for each relation inside each graph. The destination indices and the in-degree and out-degree for every node and relation stay fixed. Rewiring uses NumPy default_rng(1000 + seed) once per run. The original edges experiment uses batches of 16, whereas the unseen-task comparison in Table 1b uses batches of 32.
+**Table 6b** shuffles source indices independently within each relation inside each graph, keeping destination indices and per-relation in-degree and out-degree fixed. Rewiring uses NumPy `default_rng(1000 + seed)` once per run. The Table 6b edge experiments use batch size 16, whereas the unseen-task protocol in Table 1b uses batch size 32.
 
 ## Reproducing the task overlap check
 
-These are the **paper values** for the eight-layer GNN. Both protocols evaluate the same 71 test transitions and use the same metric.
+These are the **paper values** for the eight-layer structural GNN. Both protocols evaluate on the same 71 official test transitions using the same metric.
 
 | Table 1a | Protocol | Train transitions | Seeds | Structural F1 |
 |---|---|---:|---:|---:|
 | Main result | official | 6,118 | 0–4 | 0.843 |
 | Caption, exclude all test tasks | disjoint | 5,175 | 0–2 | 0.842 |
 
-Run the following from the repository root. The preflight checks the original Parquet files byte for byte. A repacked file can fail this check even when the selected rows match. Use the **splits** command to inspect the row hashes independently.
+Run the following from the repository root. The preflight checks the original Parquet files byte for byte; repacked files can fail the raw file check even when rows match (use `python -m webgnn splits` to inspect row hashes independently).
 
 ~~~bash
 python examples/check_disjoint.py --data data/rlvr
@@ -53,35 +55,20 @@ python -m webgnn train --protocol disjoint --data data/rlvr --all-seeds --out ru
 python examples/check_disjoint.py runs/disjoint
 ~~~
 
-The model uses 812 input features, 256 hidden units and eight message-passing layers. Each seed trains for 100 epochs with 324 batches per epoch, including the last partial batch. The three label counts in keep/modify/delete order are 296,001, 6,059 and 41,791. The weight of class c is proportional to 1/(count[c]+1). Each epoch shuffles the previous order in place. The final epoch determines the score.
+The model uses 812 input features, 256 hidden units, and eight message-passing layers. Each seed trains for 100 epochs with 324 batches per epoch (including the final partial batch). The keep/modify/delete node counts are 296,001, 6,059, and 41,791, with class weights proportional to $1/(\text{count}[c]+1)$ normalized to mean 1. Each epoch shuffles the previous order in place, and the final epoch determines the score.
 
-The [reference file](../examples/disjoint_reference.json) records fingerprints reconstructed with the original training code and the retained data. The preflight compares all three initializations and the order of all batches. The run check also validates checkpoint hashes and per-row test order. It computes F1 from the new records. Configuration agreement alone cannot establish identical weights after training.
+The [reference file](../examples/disjoint_reference.json) records fingerprints for the dataset split, initial weights, class counts, and shuffle schedule. The preflight compares all three initializations and batch orders; the post-run check validates checkpoint hashes and test order before reporting measured F1.
 
-### Why a later run gave a different score
+### Reproduction and run-to-run variation
 
-The original run is preserved as aggregate metrics. A later retraining with the same split and schedule saved weights and per-transition predictions. The following breakdown isolates where the scores differ.
+The paper reports a structural F1 of 0.842 ± 0.027 across three seeds on the 71 official test examples after excluding overlapping tasks from training. A separate three-seed training run using the same split and schedule achieved 0.826 overall and 0.909 on the 55 examples with changes to existing nodes, compared with 0.911 in the paper.
 
-| Run | Structural F1, all 71 | F1 on 55 transitions with input-node edits | Correct on 16 with no input-node edits, summed over three seeds |
-|---|---:|---:|---:|
-| Paper, task overlap check | 0.8422 | 0.9114 | 29/48 |
-| Later retraining | 0.8260 | 0.9087 | 26/48 |
+Most of the difference comes from the 16 test examples with no changes to existing nodes, where a single false positive reduces structural F1 from 1 to 0. Because only aggregate metrics were archived for the original overlap-check run, the exact source of the run-to-run variation remains unresolved.
 
-On an empty structural reference, one false positive changes the entire transition score from one to zero. The difference of three correct predictions across 213 seed–transition pairs accounts for 0.0141 of the 0.0162 difference. The original count of 29 follows from the unrounded means, using 3 × (71 × overall F1 − 55 × F1 on edited inputs). The later count comes directly from the predictions. The original weights and individual predictions are unavailable, so we cannot identify specific cases or establish what changed during training.
-
-For new comparisons, **--deterministic** requests deterministic PyTorch operations and one CPU thread. The original experiments did not request this mode. [PyTorch documents the behavior of CUDA index addition](https://docs.pytorch.org/docs/2.6/generated/torch.use_deterministic_algorithms.html). Keep the software, device and thread count fixed. Record the environment and all seeds, including runs whose scores differ from the paper.
+For new comparisons, keep the software, hardware, and thread count fixed and report all seeds. Passing **--deterministic** enables deterministic PyTorch operations (including CUDA scatter/index additions) and sets one CPU thread; the original experiments used default PyTorch settings.
 
 ### Saved outputs and validation
 
-**settings.json** includes software and hardware information, data and graph hashes and the optimizer settings. Each **seedN-audit.json** includes hashes of the initial weights, sample order and final checkpoint, epoch losses and per-transition scores. **metrics.json** reports each seed, the mean and the population standard deviation.
+Each training directory stores **settings.json** (environment, data/graph hashes, and optimizer settings), **seedN-audit.json** (initial weights hash, epoch order hash, checkpoint hash, epoch losses, and per-transition scores), and **metrics.json** (per-seed values, mean, and population standard deviation).
 
-We compared the release against 15 saved checkpoints on 71 inputs each. The three disjoint checkpoints reproduce the later run above. The other twelve give the following three-seed means.
-
-| Configuration | Full F1 |
-|---|---:|
-| direct | 0.591 |
-| factorized_all | 0.600 |
-| factorized_modified | 0.612 |
-| full, copy original attributes | 0.481 |
-| full, predict attributes | 0.586 |
-
-With the saved feature vectors and one CPU thread, the original structural model and this implementation gave identical logits, losses and updated parameters on the first eight batches of each seed. These checks cover checkpoint evaluation and the start of training. A new 100-epoch run may produce different scores.
+Offline evaluation of archived checkpoints with this codebase reproduced the reported Full F1 scores for the main two-head model (`0.586`, copy control `0.481`) and all three matched factorization variants (`0.591`, `0.600`, `0.612`). The synthetic offline test suite covers all ten protocols, label-free inference, and metric scoring.

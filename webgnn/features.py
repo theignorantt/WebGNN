@@ -1,4 +1,4 @@
-"""RLVR-World input processing and node features (Appendix A.3)."""
+"""RLVR-World input processing and node features (Appendix A.2, Table 10)."""
 import re
 
 import numpy as np
@@ -111,7 +111,7 @@ def seg_of(gt):
 
 
 def ids_in(s):
-    return [int(x) for x in re.findall("\\[(\\d+)\\]", str(s))]
+    return [int(x) for x in re.findall(r"(?m)^\s*\[(\d+)\]", str(s))]
 
 
 def get_before_and_action(q):
@@ -188,7 +188,10 @@ class MiniLM:
         self.cache = {}
 
     def __call__(self, texts):
-        missing = [text for text in texts if text not in self.cache]
+        texts = list(texts)
+        if not texts:
+            return np.empty((0, 384), dtype=np.float32)
+        missing = list(dict.fromkeys(text for text in texts if text not in self.cache))
         if missing:
             values = self.model.encode(
                 missing, normalize_embeddings=True, batch_size=256, show_progress_bar=False

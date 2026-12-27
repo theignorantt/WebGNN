@@ -1,4 +1,4 @@
-"""Attribute vocabulary, targets and reconstruction (Appendix A.4)."""
+"""Attribute vocabulary, targets and reconstruction (Appendix A.2, Table 9)."""
 import re
 
 import numpy as np
@@ -61,6 +61,8 @@ ATTR_VALUES = {
 SLOT_VOCAB = {a: ["__ABSENT__", "__COPY__"] + ATTR_VALUES.get(a, []) for a in ATTR_SLOTS}
 SLOT_IDX = {a: {v: i for i, v in enumerate(SLOT_VOCAB[a])} for a in ATTR_SLOTS}
 
+# Retained verbatim for exact checkpoint parity with the paper's Table 5a/5b models
+# (single-quoted prefix match and whitespace-delimited attribute tokens).
 ATTR_LINE_RE = re.compile("(\\w+):\\s*(\\S+)")
 
 _PFX_Q = re.compile("(\\[\\d+\\]\\s*\\S+\\s*'[^']*')(.*)")

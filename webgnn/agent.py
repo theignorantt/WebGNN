@@ -1,4 +1,4 @@
-"""Turn candidate actions into one-step forecasts for a planner (Appendix C.3)."""
+"""Turn candidate actions into one-step forecasts for a planner (Appendix C.3 and Appendix D)."""
 import json
 
 from .engine import forecast

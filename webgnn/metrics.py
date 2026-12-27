@@ -1,4 +1,4 @@
-"""Per-transition scoring in Appendix A.5. Average scores only after matching."""
+"""Per-transition scoring in Appendix A.1. Average scores only after matching."""
 
 
 def structural_f1(predicted, reference):

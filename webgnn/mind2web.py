@@ -19,9 +19,13 @@ def prepare(args):
     if args.split == "train" and args.filter:
         raise ValueError("Use the same training set in both experiments.")
     if np.__version__ != "2.2.6":
-        raise RuntimeError(
-            "Install the mind2web extra for NumPy 2.2.6. Spatial tie ordering affects the graphs."
+        msg = (
+            "Use NumPy 2.2.6 (via constraints-mind2web.txt) to match the paper's "
+            "spatial tie ordering."
         )
+        if args.strict_reproduction:
+            raise RuntimeError(msg)
+        warnings.warn(msg, stacklevel=2)
     limit = 1009 if args.split == "train" or args.filter else None
     stream = steps(raw_rows(args.files), args.split, limit=limit)
     encoder = MiniLM(args.encoder, args.device)
@@ -122,6 +126,8 @@ def score(args):
     models = set()
     with args.responses.open() as f:
         for line in f:
+            if not line.strip():
+                continue
             result = json.loads(line)
             models.add(result.get("model"))
             if len(models) > 1:
@@ -144,6 +150,11 @@ def main(argv=None):
             q.add_argument("--out", required=True, type=Path)
             q.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
             q.add_argument("--deterministic", action="store_true")
+            q.add_argument(
+                "--strict-reproduction",
+                action="store_true",
+                help="Require NumPy 2.2.6 to match the paper's tie ordering exactly.",
+            )
         if func is prepare:
             q.add_argument("--split", choices=("train", *SPLITS), required=True)
             q.add_argument("--files", type=Path, nargs="+", required=True)
@@ -172,9 +183,10 @@ def main(argv=None):
     args = p.parse_args(argv)
     if args.func is not score:
         if args.func is not prepare and np.__version__ != "2.2.6":
-            warnings.warn(
-                "Use NumPy 2.2.6 for the paper's ranking of tied candidates.", stacklevel=2
-            )
+            msg = "Use NumPy 2.2.6 for the paper's ranking of tied candidates."
+            if args.strict_reproduction:
+                raise RuntimeError(msg)
+            warnings.warn(msg, stacklevel=2)
         configure(args.deterministic)
     args.func(args)
 

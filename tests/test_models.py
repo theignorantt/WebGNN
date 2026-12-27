@@ -85,3 +85,20 @@ def test_checkpoint_and_planner(tmp_path, row, encoder):
         click_prompt("Preview", tree, [], clicks, predictions[::-1])
     with pytest.raises(ValueError):
         predict_actions(loaded, p, encoder, tree, [{"id": 99, "op": "click"}])
+
+
+def test_load_raw_and_seedless_checkpoints(tmp_path):
+    model = PROTOCOLS["disjoint"].model()
+    raw_path = tmp_path / "raw.pt"
+    torch.save(model.state_dict(), raw_path)
+    with pytest.raises(ValueError):
+        load_checkpoint(raw_path)
+    loaded, name, seed = load_checkpoint(raw_path, name="disjoint")
+    assert name == "disjoint" and seed is None
+    for k, v in model.state_dict().items():
+        assert torch.equal(v, loaded.state_dict()[k])
+
+    seedless = tmp_path / "seedless.pt"
+    torch.save({"arm": "disjoint", "state_dict": model.state_dict()}, seedless)
+    _, name2, seed2 = load_checkpoint(seedless)
+    assert name2 == "disjoint" and seed2 is None

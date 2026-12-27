@@ -158,11 +158,13 @@ def main(argv=None):
     test = [example(row, encoder) for row in raw_test]
     train_edges = []
     if p.edges == "rewired":
+        if seed is None:
+            raise ValueError("Rewired edge evaluation requires a checkpoint with seed metadata.")
         # Advance the same random stream as at training time, without encoding train text.
         for row in raw_train:
             tree = get_before_and_action(row["question"])[0]
             train_edges.append(
                 {"edges": np.asarray(build_edges(parse_tree(tree)), np.int64).reshape(-1, 3)}
             )
-    _, te = apply_edges(train_edges, test, p, seed)
+    _, te = apply_edges(train_edges, test, p, 0 if seed is None else seed)
     show({"protocol": name, "seed": seed, "test_size": len(te), "metrics": evaluate(model, te, p)})

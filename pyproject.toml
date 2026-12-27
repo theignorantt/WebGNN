@@ -7,6 +7,7 @@ name = "webgnn"
 version = "0.2.0"
 description = "Action-conditioned DOM mutation prediction for web agents"
 readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.10"
 dependencies = [
   "numpy>=1.26",
@@ -17,10 +18,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-mind2web = ["lxml>=5", "numpy==2.2.6"]
+mind2web = ["lxml>=5"]
 miniwob = ["playwright>=1.56,<2"]
 picker = ["openai>=1.30"]
 test = ["pytest>=8", "ruff>=0.9", "lxml>=5"]
+
+[project.urls]
+Repository = "https://github.com/theignorantt/WebGNN"
 
 [project.scripts]
 webgnn = "webgnn.cli:main"

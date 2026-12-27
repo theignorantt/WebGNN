@@ -38,6 +38,8 @@ def test_raw_reward_and_pairs():
     rows[-1]["initial_hash"] = "other"
     with pytest.raises(ValueError, match="Mismatched"):
         summarize(rows, tasks=["t"], seeds=[0])
+    with pytest.raises(ValueError, match="Duplicate"):
+        summarize(rows, tasks=["t"], seeds=[0, 0])
 
 
 def test_click_and_invalid_choice():

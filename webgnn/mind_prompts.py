@@ -61,6 +61,7 @@ def comparisons(steps, rankings):
             )
             yield dict(
                 id=f"{i}-{arm}",
+                step=i,
                 arm=arm,
                 indices=indices,
                 target=int(step["target_local"]),
@@ -74,11 +75,17 @@ def summarize_answers(pairs, replies):
         arm: dict(n=0, correct=0, omitted=0, wrong_choice=0, invalid=0) for arm in ("all", "top10")
     }
     used = set()
+    by_step = {"all": {}, "top10": {}}
     for p in pairs:
         idx = p["id"]
         if idx in used:
             raise ValueError(f"Duplicate prompt {idx}")
         used.add(idx)
+        if "step" in p:
+            step = p["step"]
+            if step in by_step[p["arm"]]:
+                raise ValueError(f"Duplicate step {step} for {p['arm']}")
+            by_step[p["arm"]][step] = int(p["target"])
         indices = p["indices"]
         if len(indices) == 1:
             pick = 0
@@ -102,6 +109,8 @@ def summarize_answers(pairs, replies):
         raise ValueError("Response file contains unknown IDs.")
     if stats["all"]["n"] != stats["top10"]["n"]:
         raise ValueError("Conditions must be paired.")
+    if (by_step["all"] or by_step["top10"]) and by_step["all"] != by_step["top10"]:
+        raise ValueError("Conditions must cover the exact same steps and targets.")
     for s in stats.values():
         if s["n"] == 0:
             raise ValueError("No paired prompts to score.")

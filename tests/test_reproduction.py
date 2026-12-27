@@ -82,6 +82,26 @@ def test_resume_requests(tmp_path):
         run(client, requests, "model", out)
     assert len(calls) == 1
 
+    # Resuming against a different request split fails before sending API calls.
+    other_req = tmp_path / "other_requests.jsonl"
+    other_req.write_text(json.dumps(dict(id="question-2", prompt="Other")) + "\n")
+    with pytest.raises(ValueError, match="not in requests.jsonl"):
+        run(client, other_req, "model", out)
+    assert len(calls) == 1
+
+    # Missing content from API raises instead of silently scoring as index 0.
+    empty_client = SimpleNamespace(
+        chat=SimpleNamespace(
+            completions=SimpleNamespace(
+                create=lambda **_: SimpleNamespace(
+                    choices=[SimpleNamespace(message=SimpleNamespace(content=None))]
+                )
+            )
+        )
+    )
+    with pytest.raises(RuntimeError, match="Missing message content"):
+        run(empty_client, other_req, "model", tmp_path / "empty_out.jsonl")
+
 
 def test_trial_logs(tmp_path):
     trial = tmp_path / "trial.json"

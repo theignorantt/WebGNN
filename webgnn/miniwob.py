@@ -260,6 +260,11 @@ def success(row):
 
 def summarize(rows, *, tasks=TASKS, seeds=SEEDS, arms=ARMS):
     """Check that every condition starts from the same page for each task and seed."""
+    tasks, seeds, arms = list(tasks), list(seeds), list(arms)
+    if not tasks or not seeds or not arms:
+        raise ValueError("Expected non-empty tasks, seeds and arms.")
+    if any(len(v) != len(set(v)) for v in (tasks, seeds, arms)):
+        raise ValueError("Duplicate tasks, seeds or arms.")
     expected = {(t, s, a) for t in tasks for s in seeds for a in arms}
     found = set()
     starts = {}
@@ -334,6 +339,11 @@ def main(argv=None):
     p.add_argument("--seeds", nargs="+", type=int, default=SEEDS)
     p.add_argument("--picker", type=Path, help="Local Qwen3-4B-Instruct-2507 model directory")
     p.add_argument("--gnn", type=Path, help="Disjoint structural checkpoint from seed 0")
+    p.add_argument(
+        "--allow-other-gnn-seed",
+        action="store_true",
+        help="Allow a disjoint checkpoint from a seed other than 0.",
+    )
     p.add_argument("--encoder", default=ENCODER_ID)
     p.add_argument("--expert", type=Path, help="Local RLVR-World expert model directory")
     p.add_argument(
@@ -365,8 +375,11 @@ def main(argv=None):
             if not args.gnn:
                 p.error("Supply --gnn for the main_mutation arm.")
             model, name, seed = load_checkpoint(args.gnn, args.device, name="disjoint")
-            if seed != 0:
-                p.error("Use seed 0 for the published browser protocol.")
+            if not args.allow_other_gnn_seed and seed != 0:
+                p.error(
+                    "Use seed 0 for the published browser protocol "
+                    "(or pass --allow-other-gnn-seed)."
+                )
             models["gnn"] = (model, PROTOCOLS[name], MiniLM(args.encoder, args.device))
         if "rlvr_consequence" in args.arms:
             if not args.expert or not args.template:

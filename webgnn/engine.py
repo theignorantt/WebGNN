@@ -216,13 +216,25 @@ def save_checkpoint(model, filename, name, seed, epochs):
 
 
 def load_checkpoint(filename, device="cpu", *, name=None):
-    """Older state dictionaries require an explicit protocol name."""
+    """Older or raw state dictionaries require an explicit protocol name."""
     blob = torch.load(filename, map_location="cpu", weights_only=True)
-    name = name or blob.get("protocol")
-    if name not in PROTOCOLS:
-        raise ValueError("Select the protocol that produced this checkpoint.")
-    if name != blob.get("protocol", name) or name != blob.get("arm", name):
-        raise ValueError("Checkpoint and requested protocol disagree.")
+    if not isinstance(blob, dict):
+        raise ValueError("Unsupported checkpoint format.")
+    if "state_dict" in blob:
+        stored = blob.get("protocol") or blob.get("arm")
+        name = name or stored
+        if name not in PROTOCOLS:
+            raise ValueError("Select the protocol that produced this checkpoint.")
+        if stored is not None and name != stored:
+            raise ValueError("Checkpoint and requested protocol disagree.")
+        state_dict = blob["state_dict"]
+        raw_seed = blob.get("seed")
+        seed = int(raw_seed) if raw_seed is not None else None
+    else:
+        if name not in PROTOCOLS:
+            raise ValueError("Select the protocol that produced this checkpoint.")
+        state_dict = blob
+        seed = None
     model = PROTOCOLS[name].model()
-    model.load_state_dict(blob["state_dict"], strict=True)
-    return model.to(device).eval(), name, int(blob["seed"])
+    model.load_state_dict(state_dict, strict=True)
+    return model.to(device).eval(), name, seed

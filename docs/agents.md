@@ -2,7 +2,7 @@
 
 ## Mind2Web (Table 2)
 
-The two-layer GNN ranks candidate elements using the task and operation type. This is a separate model from the eight-layer mutation predictor used for MiniWoB++. The target is the element in a recorded demonstration. Accuracy is measured per step.
+The Mind2Web experiment trains a separate two-layer GNN element selector conditioned on the task and operation type (distinct from the eight-layer DOM mutation model used for MiniWoB++). Accuracy is measured per step against the demonstration target element.
 
 | Split | Direct steps | MLP | GNN | Filtering steps | Recall@10 | GPT-4.1 all → top 10 | Gemini 2.5 Flash | Claude Opus 4.6 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -10,11 +10,11 @@ The two-layer GNN ranks candidate elements using the task and operation type. Th
 | Cross-website | 906 | 35.9 | 36.6 | 899 | 74.3 | 58.8 → 56.3 | 63.5 → 55.6 | 67.5 → 58.5 |
 | Cross-domain | 3,670 | 29.5 | 30.2 | 937 | 68.9 | 58.6 → 54.1 | 61.4 → 52.9 | 70.7 → 57.7 |
 
-All percentages above are paper values. Direct selection averages five seeds. Filtering uses one fixed GNN for all three LLMs. If the GNN drops the target, the picker cannot recover it.
+All percentages above are paper values. Direct selection averages five seeds; filtering uses one fixed GNN across all three LLMs. If the GNN omits the target from the top-10 shortlist, the downstream LLM cannot recover it.
 
 ### Prepare the data
 
-Use a separate environment. NumPy 2.2.6 matches the original sort order when spatial distances or ranking scores tie. Run these commands from the repository root.
+For exact tie-order parity with the paper (when spatial distances or candidate scores tie), use Python 3.10 with NumPy 2.2.6 via [constraints-mind2web.txt](../constraints-mind2web.txt) and pass **--strict-reproduction**. Without that flag, other NumPy versions run with a warning.
 
 ~~~bash
 python3.10 -m venv .venv-mind
@@ -22,17 +22,17 @@ source .venv-mind/bin/activate
 python -m pip install -c constraints-mind2web.txt -e ".[mind2web]"
 ~~~
 
-The following revisions come from the cached dataset manifests. Obtain the files separately under the providers' terms. Point **MIND_TRAIN** and **MIND_TEST** at the two snapshot roots.
+Obtain the dataset snapshots separately under the providers' terms and point **MIND_TRAIN** and **MIND_TEST** at the local snapshot directories:
 
 | Input | Hugging Face repository | Revision | Files |
 |---|---|---|---|
 | Training | osunlp/Mind2Web | 17ece8eb89862368edc0cc806acee6fca5163474 | **data/train/train_*.json** |
 | Evaluation | osunlp/Multimodal-Mind2Web | 1b4c6a8cf9f77b7a5e0d641959935c80c4a05889 | **data/test_*.parquet** |
-| Frozen encoder | sentence-transformers/all-MiniLM-L6-v2 | 1110a243fdf4706b3f48f1d95db1a4f5529b4d41 | supply a local snapshot with **--encoder** |
+| Frozen encoder | sentence-transformers/all-MiniLM-L6-v2 | 1110a243fdf4706b3f48f1d95db1a4f5529b4d41 | pass local snapshot via **--encoder** |
 
-Training uses all 1,009 task records with nested actions and yields 6,651 steps. The original JSON files sort lexicographically, so train_10.json comes before train_2.json. The reader loads one JSON array at a time. Arrow stream or JSONL exports with the same order also work.
+Training reads all 1,009 task demonstrations (nested actions) and yields 6,651 steps. Training JSON shards sort lexicographically (`train_10.json` before `train_2.json`); Arrow stream or JSONL exports in the same order also work.
 
-Test files contain one step per record. Direct evaluation reads all 1,339, 1,019 and 4,060 raw steps in the three test splits. Filtering reads only the first 1,009 raw steps of each split before the same parsing rules. The parser keeps up to 1,200 nodes and 80 supplied candidates including the target, shuffles candidates and discards steps without a usable target in the tree.
+Test files contain one step per record. Direct evaluation reads all 1,339, 1,019, and 4,060 raw steps across the three splits. Filtering reads the first 1,009 raw steps per split before applying the same parsing rules (up to 1,200 nodes and 80 candidates including the target, shuffled candidates, discarding steps without a usable target in the tree).
 
 ~~~bash
 python -m webgnn.mind2web prepare --split train --files "$MIND_TRAIN"/data/train/train_*.json \
@@ -47,7 +47,7 @@ done
 
 ### Rank and select candidates
 
-The first command trains both the MLP and GNN for four epochs with seeds 0–4. The second prepares the all-candidate and top-ten prompts for the same steps, using the same demonstration history up to the previous action. It also computes recall before any LLM calls.
+The first command trains both MLP and GNN rankers for four epochs across seeds 0–4. The second generates paired all-candidate and top-10 prompts using identical demonstration histories and reports Recall@10 before any LLM calls:
 
 ~~~bash
 python -m webgnn.mind2web train --data data/direct --all-seeds --out runs/rankers
@@ -58,13 +58,15 @@ for split in test_task test_website test_domain; do
 done
 ~~~
 
-The example uses a newly trained ranker. For exact replay, set **ranker** to the archived **n8sweep_gnn_F408.pt** before running the loop. The original filtering script constructed the network before setting the training shuffle seed. The new trainer seeds initialization as well. A new seed-0 model need not match the archived checkpoint. The release accepts both formats and records the checkpoint hash in **recall.json**.
-
-With the archived ranker we recovered 708/838, 668/899 and 646/937 targets. Re-encoding the raw steps and using the archived features gave the same ordered top ten at all 2,674 steps on CPU. We also compared both prompt variants with the original prompt code. The LLM results in the table come from the original calls.
+The published filtering numbers use a single fixed GNN checkpoint shared across all three language models. The example above trains a new selector with seeded initialization; its rankings and Recall@10 may differ slightly from the published values. The original filtering checkpoint is not distributed with this release, and the LLM percentages in the table above come from the original API evaluations.
 
 ### Optional LLM calls
 
-Each output folder contains **requests.jsonl** (IDs and prompts) and **labels.jsonl** (local scoring information). Only the first file is needed for inference. A single candidate is selected automatically. The optional example below sends prompts to the specified endpoint. Check data permissions, model availability and cost before using it. Provide the key via OPENAI_API_KEY in the environment. Use one output file per model and split.
+Each prompt directory contains **requests.jsonl** (IDs and prompts) and **labels.jsonl** (local scoring metadata). Only **requests.jsonl** is sent for inference; single-candidate steps are selected automatically.
+
+> Requests contain webpage element text, task descriptions, and prior action histories. Use an endpoint authorized to process these data, and check provider terms and cost before running.
+
+Provide your API key via `OPENAI_API_KEY` and write to one fresh output file per model and split:
 
 ~~~bash
 python -m pip install -c constraints-mind2web.txt -e ".[mind2web,picker]"
@@ -74,11 +76,11 @@ python examples/answer_mind2web.py --base-url "$OPENAI_BASE_URL" --model "$MODEL
 python -m webgnn.mind2web score --labels "$d/labels.jsonl" --responses "$d/replies.jsonl"
 ~~~
 
-You can also supply a local response file with one JSON object per line, containing **id** and **reply**. The original parser uses index zero when the returned index is missing or out of bounds. The score reports these cases, missed targets and incorrect choices separately. Model revisions and the serving backend can affect replies.
+You can also score a locally generated JSONL file whose entries contain **id** and **reply**. Matching the paper parser, missing or out-of-range indices fall back to index 0, and `score` reports invalid replies, missed targets, and wrong choices separately.
 
 ## MiniWoB++ (Table 4)
 
-Use the RLVR-World environment described in the README. Supply the original MiniWoB++ HTML tree with its companion JavaScript and CSS files. Set MINIWOB_HTML to the directory containing click-button.html. Use **--chromium** to select a specific Chromium executable if needed.
+Use the RLVR-World Python environment described in the README. Obtain the MiniWoB++ HTML task suite (`click-button.html` and the other nine tasks together with their JS/CSS assets) separately under its upstream license and set `MINIWOB_HTML` to the directory containing `click-button.html`. Pass **--chromium** to specify a Chromium binary if needed.
 
 ~~~bash
 python -m pip install -c constraints.txt -e ".[miniwob]"
@@ -86,7 +88,22 @@ python -m playwright install chromium
 python -m webgnn.miniwob --html "$MINIWOB_HTML" --out runs/check-pages --smoke
 ~~~
 
-The smoke test resets each of the 50 starting states and tries the first click. For the full experiment set PICKER to a local **Qwen3-4B-Instruct-2507** directory, EXPERT to the RLVR-World RL checkpoint directory and TEMPLATE to the original RLVR-World prompt JSON with a **template** field. The structural model is the seed-0 task-disjoint GNN. The example uses a new checkpoint. Supply the archived browser checkpoint for replay.
+The smoke test resets all 50 starting states (10 tasks × seeds 1000–1004) and checks the first click without loading any models.
+
+For closed-loop evaluation, prepare local snapshots of:
+- **Picker (`$PICKER`)**: `Qwen/Qwen3-4B-Instruct-2507`
+- **WebGNN (`--gnn`)**: a seed-0 eight-layer GNN trained with `--protocol disjoint` (pass `--allow-other-gnn-seed` to evaluate other seeds)
+- **RLVR-World expert (`$EXPERT`, optional third condition)**: `thuml/webarena-world-model-rlvr` together with its official prompt JSON (`$TEMPLATE`) containing a `"template"` format string accepting `{url}`, `{objective}`, `{previous_action}`, `{observation}`, and `{current_action}`
+
+To compare the no-forecast baseline against WebGNN forecasts (no RL expert required):
+
+~~~bash
+python -m webgnn.miniwob --html "$MINIWOB_HTML" --out runs/browser-gnn \
+  --picker "$PICKER" --gnn runs/disjoint/seed0.pt \
+  --arms current_only main_mutation
+~~~
+
+To run all three conditions including the RLVR-World expert, then rescore the saved trials:
 
 ~~~bash
 python -m webgnn.miniwob --html "$MINIWOB_HTML" --out runs/browser \
@@ -95,7 +112,7 @@ python -m webgnn.miniwob --html "$MINIWOB_HTML" --out runs/browser \
 python examples/rescore_miniwob.py runs/browser/*.json
 ~~~
 
-The agent sees the same goal, page, history and candidate clicks in each condition at a given state. It can take up to eight clicks, choosing among at most 25 candidates per step. Each condition starts from the same ten tasks and seeds 1000–1004. The scorer verifies paired starts, detects missing or repeated trials and counts a success only when the final raw reward equals one. For a short test, add **--tasks click-button --seeds 1000** to both commands.
+At each state, every arm observes the same goal, accessibility tree, action history, and up to 25 candidate clicks, for up to 8 steps per episode. The scorer verifies paired starting states, rejects missing or duplicate trials, and counts an episode as successful only when the final raw reward equals 1. Add `--tasks click-button --seeds 1000` for a quick single-episode check.
 
 | Forecast shown to the picker | Condition | Paper successes |
 |---|---|---:|
@@ -103,14 +120,4 @@ The agent sees the same goal, page, history and candidate clicks in each conditi
 | RLVR-World RL expert | rlvr_consequence | 32/50 |
 | Eight-layer mutation GNN | main_mutation | 37/50 |
 
-The release scorer reproduced these counts from the 150 saved trajectories. We checked the planner prompts at all 315 decisions and ran a fresh three-condition trial on click-button. The full scores come from the saved episodes. The browser build, task files, local model versions and generation backend can affect a fresh run.
-
-### Archived file fingerprints
-
-Use SHA-256 to identify archived inputs if available. The repository does not redistribute model weights or benchmark files.
-
-| Input | SHA-256 |
-|---|---|
-| Mind2Web filtering GNN | e8202af9bdac7e43c53b44effc516834a856669a228855610c74dabf99f5a12b |
-| MiniWoB++ mutation GNN | 7aed93d39182baba1e2f5976907182ecff706fed1842ba4054f42be8e11f888e |
-| RLVR-World prompt file | eb1e187d2ef449e0aa44723f6331f767c08dd745feb363e73dadd020e1486117 |
+The paper uses a seed-0 eight-layer GNN trained on the task-disjoint RLVR-World split; original checkpoints and saved trajectories are not distributed in this repository. Browser builds, task assets, checkpoints, and local serving stacks can affect fresh episode outcomes.

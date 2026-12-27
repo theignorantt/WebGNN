@@ -71,3 +71,30 @@ def test_task_exclusion_precedes_filtering(row):
     tr, te = splits["heldout"]
     assert len(tr) == 7 and len(te) == 3
     assert not {s["task_id"] for s in tr} & {s["task_id"] for s in te}
+
+
+def test_ids_in_ignores_brackets_inside_names():
+    from webgnn.features import ids_in
+
+    assert ids_in("[2] button 'Item [3]'\n[4] textbox 'Note [99]'") == [2, 4]
+
+
+def test_minilm_deduplicates_and_handles_empty():
+    from types import SimpleNamespace
+
+    from webgnn.features import MiniLM
+
+    calls = []
+
+    def fake_encode(texts, **kwargs):
+        calls.append(list(texts))
+        return np.ones((len(texts), 384), dtype=np.float32)
+
+    enc = MiniLM.__new__(MiniLM)
+    enc.model = SimpleNamespace(encode=fake_encode)
+    enc.cache = {}
+
+    assert enc([]).shape == (0, 384)
+    out = enc(t for t in ["a", "b", "a", "b"])
+    assert out.shape == (4, 384)
+    assert calls == [["a", "b"]]
